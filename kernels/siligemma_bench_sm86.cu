@@ -217,15 +217,24 @@ int run_cpu_selftest() {
     const uint64_t h_iris_0 = siligemma::iris_hash_host_cpu(iris_vec.data(), 1, HIDDEN_SIZE);
     const uint64_t h_iris_1 = siligemma::iris_hash_host_cpu(iris_vec.data(), 1, HIDDEN_SIZE);
     const uint64_t st_iris = siligemma::iris_advance_state_cpu(0ULL, h_iris_0, 0u, 0u, 0u, 0u);
+    const uint64_t st_iris_sec = siligemma::iris_advance_state_cpu(0ULL, h_iris_0, 3u, 0u, 0u, 0u);
     const uint32_t crc_iris = siligemma::iris_crc32_fold_cpu(st_iris);
     HoloSphereRazorCanary64 iris_can{};
     iris_can.iris_state = st_iris;
     iris_can.iris_runtime_crc_u32 = crc_iris;
     iris_can.checksum = st_iris;
-    if (h_iris_0 != h_iris_1 || crc_iris == 0u ||
+    iris_can.sec_cnt = 3u;
+    if (h_iris_0 != h_iris_1 || st_iris_sec != st_iris || crc_iris == 0u ||
         evaluate_canary_watchdog(iris_can, crc_iris, true) != WatchdogAction::CONTINUE ||
         evaluate_canary_watchdog(iris_can, crc_iris ^ 1u, true) != WatchdogAction::SAFE_HALT_DED_ROLLBACK) {
         std::fprintf(stderr, "FAIL: CPU IRIS twin check failed\n");
+        return 1;
+    }
+    HoloSphereRazorCanary64 iris_bad = iris_can;
+    if (siligemma::record_iris_watchdog_result(iris_bad, crc_iris ^ 1u, true) != WatchdogAction::SAFE_HALT_DED_ROLLBACK ||
+        iris_bad.iris_mismatch_count_u32 != 1u || iris_bad.poisoned != 1u ||
+        iris_bad.checksum != (iris_bad.iris_state ^ 1ULL)) {
+        std::fprintf(stderr, "FAIL: CPU record_iris_watchdog_result mismatch counter failed\n");
         return 1;
     }
 
@@ -399,7 +408,7 @@ int run_gpu_selftest() {
         for (int i = 0; i < M; ++i) trial_diff = std::max(trial_diff, std::fabs(h_y_mut[i] - h_y_clean[i]));
         max_sec_heal_diff = std::max(max_sec_heal_diff, trial_diff);
         if (hcan.sec_cnt >= 1u && hcan.ded_cnt == 0u && hcan.poisoned == 0u &&
-            evaluate_canary_watchdog(hcan, clean_iris_crc, false) == WatchdogAction::CONTINUE &&
+            evaluate_canary_watchdog(hcan, clean_iris_crc, true) == WatchdogAction::CONTINUE &&
             trial_diff == 0.0f) {
             sec_pass++;
         }
@@ -418,7 +427,9 @@ int run_gpu_selftest() {
         float trial_diff = 0.0f;
         for (int i = 0; i < M; ++i) trial_diff = std::max(trial_diff, std::fabs(h_y_mut[i] - h_y_clean[i]));
         max_sec_heal_diff = std::max(max_sec_heal_diff, trial_diff);
-        if (hcan.sec_cnt >= 1u && hcan.ded_cnt == 0u && hcan.poisoned == 0u && trial_diff == 0.0f) {
+        if (hcan.sec_cnt >= 1u && hcan.ded_cnt == 0u && hcan.poisoned == 0u &&
+            evaluate_canary_watchdog(hcan, clean_iris_crc, true) == WatchdogAction::CONTINUE &&
+            trial_diff == 0.0f) {
             ecc_sec_pass = 1;
         }
         CUDA_CHECK(cudaMemcpy(d_sc, hsc_ecc.data(), hsc_ecc.size() * sizeof(uint32_t), cudaMemcpyHostToDevice));
@@ -1677,11 +1688,12 @@ int main(int argc, char** argv) {
             const uint64_t h_step_iris = siligemma::iris_hash_host_cpu(h_hid_step.data(), B, HIDDEN_SIZE);
             expected_iris_st = siligemma::iris_advance_state_cpu(expected_iris_st, h_step_iris, 0u, 0u, 0u, 0u);
             expected_iris_crc = siligemma::iris_crc32_fold_cpu(expected_iris_st);
-            if (evaluate_canary_watchdog(hcan, expected_iris_crc, true) != WatchdogAction::CONTINUE) {
+            if (siligemma::record_iris_watchdog_result(hcan, expected_iris_crc, true) != WatchdogAction::CONTINUE) {
+                CUDA_CHECK(cudaMemcpy(model.d_can, &hcan, sizeof(hcan), cudaMemcpyHostToDevice));
                 lf.close();
                 std::remove(cfg.dump_logits_path.c_str());
-                std::fprintf(stderr, "SAFE_HALT: SECDED DED/IRIS canary tripped at step=%d (got=0x%08x exp=0x%08x)\n",
-                             s, hcan.iris_runtime_crc_u32, expected_iris_crc);
+                std::fprintf(stderr, "SAFE_HALT: SECDED DED/IRIS canary tripped at step=%d (mismatch=%u got=0x%08x exp=0x%08x)\n",
+                             s, hcan.iris_mismatch_count_u32, hcan.iris_runtime_crc_u32, expected_iris_crc);
                 return 3;
             }
             for (float v : h_logits) {
@@ -1760,6 +1772,8 @@ int main(int argc, char** argv) {
         };
 
         uint64_t sec_cnt_total = 0ULL;
+        uint64_t iris_mismatch_total = 0ULL;
+        uint64_t iris_loop_steps_verified = 0ULL;
         int iris_checks_passed = 0;
         int iris_checks_total = 0;
         auto check_arm_watchdog = [&](const char* arm_name, uint32_t expected_iris_crc) {
@@ -1767,12 +1781,52 @@ int main(int argc, char** argv) {
             CUDA_CHECK(cudaMemcpy(&hcan_arm, model.d_can, sizeof(hcan_arm), cudaMemcpyDeviceToHost));
             sec_cnt_total += hcan_arm.sec_cnt;
             ++iris_checks_total;
-            if (evaluate_canary_watchdog(hcan_arm, expected_iris_crc, true) != WatchdogAction::CONTINUE) {
-                std::fprintf(stderr, "SAFE_HALT: canary watchdog tripped in arm=%s (ded=%u pois=%u crc=0x%08x exp=0x%08x)\n",
-                             arm_name, hcan_arm.ded_cnt, hcan_arm.poisoned, hcan_arm.iris_runtime_crc_u32, expected_iris_crc);
+            const WatchdogAction act = siligemma::record_iris_watchdog_result(hcan_arm, expected_iris_crc, true);
+            iris_mismatch_total += hcan_arm.iris_mismatch_count_u32;
+            if (act != WatchdogAction::CONTINUE) {
+                CUDA_CHECK(cudaMemcpy(model.d_can, &hcan_arm, sizeof(hcan_arm), cudaMemcpyHostToDevice));
+                std::fprintf(stderr, "SAFE_HALT: canary watchdog tripped in arm=%s (ded=%u pois=%u mismatch=%u crc=0x%08x exp=0x%08x)\n",
+                             arm_name, hcan_arm.ded_cnt, hcan_arm.poisoned, hcan_arm.iris_mismatch_count_u32,
+                             hcan_arm.iris_runtime_crc_u32, expected_iris_crc);
                 std::exit(3);
             }
             ++iris_checks_passed;
+        };
+        auto verify_multistep_loop_iris = [&](const char* arm_name, int batch_b, int cycle_len, int n_loop_steps, auto&& run_cycle_step, auto&& fold_expected_crc) {
+            HoloSphereRazorCanary64 hcan_loop{};
+            CUDA_CHECK(cudaMemcpy(&hcan_loop, model.d_can, sizeof(hcan_loop), cudaMemcpyDeviceToHost));
+            if (hcan_loop.ded_cnt > 0u || hcan_loop.poisoned != 0u || hcan_loop.iris_mismatch_count_u32 > 0u) {
+                iris_mismatch_total += hcan_loop.iris_mismatch_count_u32;
+                std::fprintf(stderr, "SAFE_HALT: canary fault in loop arm=%s (ded=%u pois=%u mismatch=%u)\n",
+                             arm_name, hcan_loop.ded_cnt, hcan_loop.poisoned, hcan_loop.iris_mismatch_count_u32);
+                std::exit(3);
+            }
+            std::vector<uint64_t> step_hashes(size_t(cycle_len), 0ULL);
+            std::vector<float> h_hid_step(size_t(batch_b) * HIDDEN_SIZE, 0.0f);
+            CUDA_CHECK(cudaMemset(model.d_can, 0, sizeof(HoloSphereRazorCanary64)));
+            uint64_t st_replay = 0ULL;
+            for (int p = 0; p < cycle_len; ++p) {
+                run_cycle_step(p);
+                CUDA_CHECK(cudaStreamSynchronize(st));
+                CUDA_CHECK(cudaMemcpy(h_hid_step.data(), model.d_hid, h_hid_step.size() * sizeof(float), cudaMemcpyDeviceToHost));
+                step_hashes[size_t(p)] = siligemma::iris_hash_host_cpu(h_hid_step.data(), batch_b, HIDDEN_SIZE);
+                st_replay = siligemma::iris_advance_state_cpu(st_replay, step_hashes[size_t(p)], 0u, 0u, 0u, 0u);
+            }
+            HoloSphereRazorCanary64 hcan_replay{};
+            CUDA_CHECK(cudaMemcpy(&hcan_replay, model.d_can, sizeof(hcan_replay), cudaMemcpyDeviceToHost));
+            sec_cnt_total += hcan_replay.sec_cnt;
+            const uint32_t crc_replay = siligemma::iris_crc32_fold_cpu(st_replay);
+            if (siligemma::record_iris_watchdog_result(hcan_replay, crc_replay, true) != WatchdogAction::CONTINUE) {
+                iris_mismatch_total += hcan_replay.iris_mismatch_count_u32;
+                CUDA_CHECK(cudaMemcpy(model.d_can, &hcan_replay, sizeof(hcan_replay), cudaMemcpyHostToDevice));
+                std::fprintf(stderr, "SAFE_HALT: replay IRIS mismatch in arm=%s (mismatch=%u crc=0x%08x exp=0x%08x)\n",
+                             arm_name, hcan_replay.iris_mismatch_count_u32, hcan_replay.iris_runtime_crc_u32, crc_replay);
+                std::exit(3);
+            }
+            const uint32_t crc_loop_exp = fold_expected_crc(step_hashes);
+            CUDA_CHECK(cudaMemcpy(model.d_can, &hcan_loop, sizeof(hcan_loop), cudaMemcpyHostToDevice));
+            check_arm_watchdog(arm_name, crc_loop_exp);
+            iris_loop_steps_verified += uint64_t(n_loop_steps);
         };
 
         auto run_graph_bench = [&](const char* arm_name, int B, int K, int lm_bf16, int T_ctx, int split_t, int wb_en, int iters, float lcd_w, double nvml_target_s, bool advance_pos) -> GraphPerf {
@@ -1863,19 +1917,26 @@ int main(int argc, char** argv) {
                 }
                 check_arm_watchdog(arm_name, siligemma::iris_crc32_fold_cpu(st_exp));
             } else {
-                HoloSphereRazorCanary64 hcan_adv{};
-                CUDA_CHECK(cudaMemcpy(&hcan_adv, model.d_can, sizeof(hcan_adv), cudaMemcpyDeviceToHost));
-                sec_cnt_total += hcan_adv.sec_cnt;
-                if (hcan_adv.ded_cnt > 0u || hcan_adv.poisoned != 0u || hcan_adv.iris_mismatch_count_u32 > 0u) {
-                    std::fprintf(stderr, "SAFE_HALT: canary fault in advancing arm=%s\n", arm_name);
-                    std::exit(3);
-                }
-                std::fill(hpos.begin(), hpos.end(), 0);
-                CUDA_CHECK(cudaMemcpy(model.d_pos, hpos.data(), B * 4, cudaMemcpyHostToDevice));
-                CUDA_CHECK(cudaMemset(model.d_can, 0, sizeof(HoloSphereRazorCanary64)));
-                CUDA_CHECK(cudaGraphLaunch(exec, st));
-                CUDA_CHECK(cudaStreamSynchronize(st));
-                check_arm_watchdog(arm_name, crc_gold_1);
+                const int total_adv_steps = reps * iters;
+                const int cycle_len = std::min(total_adv_steps, T_ctx);
+                verify_multistep_loop_iris(
+                    arm_name, B, cycle_len, total_adv_steps + steps_nvml_ran,
+                    [&](int p) {
+                        std::fill(hpos.begin(), hpos.end(), p);
+                        CUDA_CHECK(cudaMemcpyAsync(model.d_pos, hpos.data(), B * 4, cudaMemcpyHostToDevice, st));
+                        CUDA_CHECK(cudaGraphLaunch(exec, st));
+                    },
+                    [&](const std::vector<uint64_t>& step_hashes) -> uint32_t {
+                        uint64_t st_exp = 0ULL;
+                        for (int s = 0; s < total_adv_steps; ++s) {
+                            st_exp = siligemma::iris_advance_state_cpu(st_exp, step_hashes[size_t(s % T_ctx)], 0u, 0u, 0u, 0u);
+                        }
+                        for (int s = 0; s < steps_nvml_ran; ++s) {
+                            st_exp = siligemma::iris_advance_state_cpu(st_exp, step_hashes[size_t((total_adv_steps - 1) % T_ctx)], 0u, 0u, 0u, 0u);
+                        }
+                        return siligemma::iris_crc32_fold_cpu(st_exp);
+                    }
+                );
             }
             CUDA_CHECK(cudaEventDestroy(e0)); CUDA_CHECK(cudaEventDestroy(e1));
             CUDA_CHECK(cudaGraphExecDestroy(exec)); CUDA_CHECK(cudaGraphDestroy(graph));
@@ -1946,7 +2007,8 @@ int main(int argc, char** argv) {
             const int reps = std::max(19, int(std::ceil(nvml_target_s / (warm_ms_per_tok * 1.0e-3 * double(iters)))));
             std::vector<double> ms_list;
             ms_list.reserve(size_t(reps));
-            int step_i = 8;
+            const int step_start = 8;
+            int step_i = step_start;
             double k_sum = 0.0;
             CUDA_CHECK(cudaMemset(model.d_can, 0, sizeof(HoloSphereRazorCanary64)));
             CUDA_CHECK(cudaStreamSynchronize(st));
@@ -1982,17 +2044,21 @@ int main(int argc, char** argv) {
             p.nvml_samples = nw.sample_count;
             p.mean_k = k_sum / total_toks;
 
-            HoloSphereRazorCanary64 hcan_adp{};
-            CUDA_CHECK(cudaMemcpy(&hcan_adp, model.d_can, sizeof(hcan_adp), cudaMemcpyDeviceToHost));
-            sec_cnt_total += hcan_adp.sec_cnt;
-            if (hcan_adp.ded_cnt > 0u || hcan_adp.poisoned != 0u || hcan_adp.iris_mismatch_count_u32 > 0u) {
-                std::fprintf(stderr, "SAFE_HALT: canary fault in b1_adaptive_live\n");
-                std::exit(3);
-            }
-            CUDA_CHECK(cudaMemset(model.d_can, 0, sizeof(HoloSphereRazorCanary64)));
-            (void)step_once(0);
-            CUDA_CHECK(cudaStreamSynchronize(st));
-            check_arm_watchdog("b1_adaptive_live", crc_adp_gold);
+            const int total_adp_steps = reps * iters;
+            verify_multistep_loop_iris(
+                "b1_adaptive_live", 1, 128, total_adp_steps,
+                [&](int p_idx) {
+                    (void)step_once(p_idx);
+                },
+                [&](const std::vector<uint64_t>& step_hashes) -> uint32_t {
+                    uint64_t st_adp = 0ULL;
+                    for (int s = 0; s < total_adp_steps; ++s) {
+                        st_adp = siligemma::iris_advance_state_cpu(
+                            st_adp, step_hashes[size_t((step_start + s) % 128)], 0u, 0u, 0u, 0u);
+                    }
+                    return siligemma::iris_crc32_fold_cpu(st_adp);
+                }
+            );
 
             CUDA_CHECK(cudaGraphExecDestroy(e_pfx)); CUDA_CHECK(cudaGraphDestroy(g_pfx));
             CUDA_CHECK(cudaGraphExecDestroy(e_k1)); CUDA_CHECK(cudaGraphDestroy(g_k1));
@@ -2118,18 +2184,22 @@ int main(int argc, char** argv) {
             CUDA_CHECK(cudaStreamSynchronize(st));
             CUDA_CHECK(cudaMemGetInfo(&free_after, &total_mem));
             dynamic_vram_delta = int64_t(free_before) - int64_t(free_after);
-            HoloSphereRazorCanary64 hcan_1k{};
-            CUDA_CHECK(cudaMemcpy(&hcan_1k, model.d_can, sizeof(hcan_1k), cudaMemcpyDeviceToHost));
-            sec_cnt_total += hcan_1k.sec_cnt;
-            if (hcan_1k.ded_cnt > 0u || hcan_1k.poisoned != 0u || hcan_1k.iris_mismatch_count_u32 > 0u) {
-                std::fprintf(stderr, "SAFE_HALT: canary fault during 1k_zero_alloc\n");
-                return 3;
-            }
-            CUDA_CHECK(cudaMemcpy(model.d_pos, &pos_g, sizeof(int32_t), cudaMemcpyHostToDevice));
-            CUDA_CHECK(cudaMemset(model.d_can, 0, sizeof(HoloSphereRazorCanary64)));
-            CUDA_CHECK(cudaGraphLaunch(exec, st));
-            CUDA_CHECK(cudaStreamSynchronize(st));
-            check_arm_watchdog("1k_zero_alloc", crc_1k_gold);
+            verify_multistep_loop_iris(
+                "1k_zero_alloc", 1, 128, 1000,
+                [&](int p_idx) {
+                    int32_t adv_pos = p_idx;
+                    CUDA_CHECK(cudaMemcpyAsync(model.d_pos, &adv_pos, sizeof(int32_t), cudaMemcpyHostToDevice, st));
+                    CUDA_CHECK(cudaGraphLaunch(exec, st));
+                },
+                [&](const std::vector<uint64_t>& step_hashes) -> uint32_t {
+                    uint64_t st_1k = 0ULL;
+                    for (int step = 0; step < 1000; ++step) {
+                        st_1k = siligemma::iris_advance_state_cpu(
+                            st_1k, step_hashes[size_t(step % 128)], 0u, 0u, 0u, 0u);
+                    }
+                    return siligemma::iris_crc32_fold_cpu(st_1k);
+                }
+            );
             CUDA_CHECK(cudaGraphExecDestroy(exec)); CUDA_CHECK(cudaGraphDestroy(graph));
         }
 
@@ -2336,10 +2406,12 @@ int main(int argc, char** argv) {
                << "  \"secded_sec_cnt\": " << sec_cnt_total << ",\n"
                << "  \"secded_ded_cnt\": " << hcan.ded_cnt << ",\n"
                << "  \"iris_poisoned\": " << hcan.poisoned << ",\n"
-               << "  \"iris_live_verified\": " << ((iris_checks_passed == iris_checks_total && iris_checks_total >= 13) ? "true" : "false") << ",\n"
+               << "  \"iris_live_verified\": " << ((iris_checks_passed == iris_checks_total && iris_checks_total == 27) ? "true" : "false") << ",\n"
                << "  \"iris_check_arms_passed\": " << iris_checks_passed << ",\n"
                << "  \"iris_check_arms_total\": " << iris_checks_total << ",\n"
                << "  \"iris_golden_check\": \"1/1\",\n"
+               << "  \"iris_mismatch_count\": " << iris_mismatch_total << ",\n"
+               << "  \"iris_multistep_loop_steps_verified\": " << iris_loop_steps_verified << ",\n"
                << "  \"rho_cuda\": " << rho_cuda << ",\n"
                << "  \"rho_cuda_layer_chain\": " << rho_cuda_layer_chain << ",\n"
                << "  \"nvml_arms\": {\n";
@@ -2380,9 +2452,10 @@ int main(int argc, char** argv) {
                     b16_k1_g32_tps, b16_k1_bf16_tps,
                     (long long)dynamic_vram_delta, exact_128k_alloc_mib, device_mem_info_128k_mib,
                     iris_checks_passed, iris_checks_total);
-        if (evaluate_canary_watchdog(hcan, expected_iris_crc_128k, true) != WatchdogAction::CONTINUE) {
-            std::fprintf(stderr, "SAFE_HALT: SECDED DED/IRIS canary tripped during bench (ded=%u poisoned=%u)\n",
-                         hcan.ded_cnt, hcan.poisoned);
+        if (siligemma::record_iris_watchdog_result(hcan, expected_iris_crc_128k, true) != WatchdogAction::CONTINUE) {
+            CUDA_CHECK(cudaMemcpy(model.d_can, &hcan, sizeof(hcan), cudaMemcpyHostToDevice));
+            std::fprintf(stderr, "SAFE_HALT: SECDED DED/IRIS canary tripped during bench (ded=%u poisoned=%u mismatch=%u)\n",
+                         hcan.ded_cnt, hcan.poisoned, hcan.iris_mismatch_count_u32);
             return 3;
         }
     }

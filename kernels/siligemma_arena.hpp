@@ -1082,8 +1082,9 @@ inline uint64_t iris_advance_state_cpu(
     uint32_t step_ctr = 0u,
     uint32_t u4_passes = 0u
 ) noexcept {
+    (void)sec_cnt;  // Healed 1-bit SEC is non-fatal and must not perturb the IRIS CRC chain.
     st = iris_mix_u64_cpu(st, h_hash);
-    st = iris_mix_u64_cpu(st, (static_cast<uint64_t>(sec_cnt) << 32) | static_cast<uint64_t>(ded_cnt));
+    st = iris_mix_u64_cpu(st, static_cast<uint64_t>(ded_cnt));
     st = iris_mix_u64_cpu(st, (static_cast<uint64_t>(step_ctr) << 32) | static_cast<uint64_t>(u4_passes));
     return st;
 }
@@ -1103,6 +1104,19 @@ inline WatchdogAction evaluate_canary_watchdog(
     }
     if (canary.iris_mismatch_count_u32 > 0u) return WatchdogAction::SAFE_HALT_DED_ROLLBACK;
     return WatchdogAction::CONTINUE;
+}
+
+inline WatchdogAction record_iris_watchdog_result(
+    HoloSphereRazorCanary64& canary,
+    uint32_t expected_iris_crc,
+    bool check_iris
+) noexcept {
+    if (check_iris && canary.iris_runtime_crc_u32 != expected_iris_crc) {
+        ++canary.iris_mismatch_count_u32;
+        canary.poisoned = 1u;
+        canary.checksum = canary.iris_state ^ static_cast<uint64_t>(canary.poisoned);
+    }
+    return evaluate_canary_watchdog(canary, expected_iris_crc, check_iris);
 }
 
 }  // namespace siligemma

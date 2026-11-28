@@ -463,6 +463,19 @@
   },
   "prereg_sha256": "1cd8478db530ca8a00c6d207df396d8197f030634e053ba5ed3c3a2a4bb04a73",
   "provenance_tag": "UNCONTROLLED_LAPTOP_NOT_CLAIMED",
+  "r4_harness_hardening": {
+    "cpu_and_sass_verified": true,
+    "iris_exact_arms_required": 27,
+    "iris_mismatch_writer_wired": true,
+    "live_gpu_rerun_pending": true,
+    "multistep_iris_loop_wired": true,
+    "pending_reason": "Prior live GPU metrics preserved unmodified; live GPU re-execution of the newly wired multi-step advancing/adaptive/1k IRIS loop counter awaits an idle GPU slot (CPU-only verification pass).",
+    "r3_baseline_metrics_preserved": true,
+    "repack_fail_closed_code": "REPACK_16X16_DEFERRED",
+    "repack_fail_closed_note": "gemma4_formb_g32.slgb uses pinned Block-H4 wiring with 4x4 runtime FWHT kernels and 0.0 s repack reuse; if an ablation triggers repack_triggered=true, the verifier fails closed with REPACK_16X16_DEFERRED because 16x16 runtime FWHT kernels and a 16x16 V2 repack path are deferred out of V2 scope.",
+    "sec_cnt_excluded_from_iris_crc": true,
+    "shadowed_stub_removed": true
+  },
   "sass_ptx_audit": {
     "kernels": 47,
     "max_local_bytes": 0,

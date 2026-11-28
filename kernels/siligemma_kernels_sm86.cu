@@ -1029,7 +1029,7 @@ void iris_canary_finalize_sm86(const float* __restrict__ h_in, HoloSphereRazorCa
             return s;
         };
         st = mix(st, h);
-        st = mix(st, (uint64_t(can->sec_cnt) << 32) | uint64_t(can->ded_cnt));
+        st = mix(st, uint64_t(can->ded_cnt));
         st = mix(st, (uint64_t(can->step_ctr) << 32) | uint64_t(can->u4_passes));
         // Only DED or IRIS mismatch triggers fatal poisoned flag; healed 1-bit SEC is non-fatal!
         if (can->ded_cnt != 0u || can->iris_mismatch_count_u32 != 0u) can->poisoned = 1u;

@@ -50,11 +50,11 @@ EXPECTED_PINNED_SHA256 = {
     "docs/STAGE1_VERDICT.json": "d67403ae29265313d163e93ea0184ef5eb9c17e4a5786c89bff186540df4c97b",
     "docs/STAGE2_REPORT.md": "cd62bf80b779250d81a4ddc7023489a29bc73ab5d2bb6997f0774fac3d4f60d1",
     "docs/STAGE2_VERDICT.json": "69fc6ccf412b79dcfbe7019a9ec2b66d3190bd10dbbe50aea8e3eee90588f8e2",
-    "docs/V2_REPORT.md": "45997e7c195169097252ebe1540c6f51db667f6631269a15d0fea6dccfbc1dcd",
-    "docs/V2_VERDICT.json": "7a03a8e90affb899541967a12bba0f2c99f9364365b918c7c727f00c90c576e3",
-    "kernels/siligemma_arena.hpp": "a5a76ed7a5c09b5fe557c8c0b8f58c2232d6bd1cba4f06f180b4ac75b8b4ca71",
-    "kernels/siligemma_bench_sm86.cu": "129172e4adece220ded1bea55e5975be2cc12e70fd5c1dc1d02ce8cbaa232fb1",
-    "kernels/siligemma_kernels_sm86.cu": "d0268fbddde70692e34fe08e77fb3da736f6aa0ed33058b574b154d3dd668d18",
+    "docs/V2_REPORT.md": "274d78fd31bc189805db63ad0a15d21df036a86a7ed3daa9b8ea78bcd303e407",
+    "docs/V2_VERDICT.json": "6e7d5f0b20887e6bda1425c2666f58b572dcc30b23851eb9fa04488517799e7e",
+    "kernels/siligemma_arena.hpp": "82fd33a52172c2ba5af5c82fe5f98823f9a13b61c54ee82235244beda72e1223",
+    "kernels/siligemma_bench_sm86.cu": "8f23353d760ec67f3012c7c795fb92cd2a62cee2338510eb5536ab5055711956",
+    "kernels/siligemma_kernels_sm86.cu": "ece55b16126b6084f3a14925bdf85b66b737b19150cfc08897773f1430aade08",
     "tools/pack_siligemma_formb.py": "689ed377f7bd32061c0bf01561bae2a665c2b2320b282e77a87e540f75a97faf",
     "tools/slgb_cpu_worker.cpp": "da51f06391612947efeebf66fa3b2224ff6f02701829fd14ca3ed7bed42e6516",
 }
@@ -428,13 +428,19 @@ int main() {{
     canary.poisoned = 1u;
     if (siligemma::evaluate_canary_watchdog(canary, 0u, false) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK) return 40;
     canary.poisoned = 0u;
+    canary.sec_cnt = 3u;
     canary.iris_runtime_crc_u32 = siligemma::iris_mix_word_cpu(0u, 0x12345678u);
+    if (siligemma::evaluate_canary_watchdog(canary, canary.iris_runtime_crc_u32, true) != siligemma::WatchdogAction::CONTINUE) return 48;
     if (siligemma::evaluate_canary_watchdog(canary, canary.iris_runtime_crc_u32 ^ 1u, true) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK) return 11;
+    auto mm_can = canary;
+    if (siligemma::record_iris_watchdog_result(mm_can, canary.iris_runtime_crc_u32 ^ 1u, true) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK ||
+        mm_can.iris_mismatch_count_u32 != 1u || mm_can.poisoned != 1u) return 49;
     std::vector<float> iris_logits(32u, 0.25f);
     iris_logits[7] = -1.5f;
     iris_logits[19] = 2.75f;
     const uint64_t iris_h1 = siligemma::iris_hash_host_cpu(iris_logits.data(), 1, 32);
     const uint64_t iris_s1 = siligemma::iris_advance_state_cpu(0ULL, iris_h1, 0u, 0u, 0u, 11u);
+    if (siligemma::iris_advance_state_cpu(0ULL, iris_h1, 3u, 0u, 0u, 11u) != iris_s1) return 50;
     const uint32_t iris_crc_ok = siligemma::iris_crc32_fold_cpu(iris_s1);
     iris_logits[19] += 1.0e-3f;
     const uint64_t iris_h2 = siligemma::iris_hash_host_cpu(iris_logits.data(), 1, 32);
@@ -736,6 +742,17 @@ class TestSiliGemmaCPU(unittest.TestCase):
         self.assertIn("UNCONTROLLED_LAPTOP_NOT_CLAIMED", v2_report)
         self.assertLessEqual(float(v2_verdict["logit_parity"]["b1_k2_loopcd"]["max_abs_err"]), 1.0e-3)
         self.assertGreater(float(v2_verdict["logit_parity"]["b1_k2_loopcd"]["max_abs_delta_vs_k1"]), 1.0e-3)
+        v2_r4h = v2_verdict["r4_harness_hardening"]
+        self.assertTrue(bool(v2_r4h["cpu_and_sass_verified"]))
+        self.assertEqual(int(v2_r4h["iris_exact_arms_required"]), 27)
+        self.assertTrue(bool(v2_r4h["multistep_iris_loop_wired"]))
+        self.assertTrue(bool(v2_r4h["iris_mismatch_writer_wired"]))
+        self.assertTrue(bool(v2_r4h["sec_cnt_excluded_from_iris_crc"]))
+        self.assertTrue(bool(v2_r4h["shadowed_stub_removed"]))
+        self.assertEqual(v2_r4h["repack_fail_closed_code"], "REPACK_16X16_DEFERRED")
+        self.assertIs(type(v2_r4h["live_gpu_rerun_pending"]), bool)
+        self.assertIn("REPACK_16X16_DEFERRED", v2_report)
+        self.assertIn(f"live_gpu_rerun_pending={v2_r4h['live_gpu_rerun_pending']}", v2_report)
 
         self.assertEqual(a16_secded_syndrome_py(0), 0)
         syn1 = a16_secded_syndrome_py(1 << 20)
