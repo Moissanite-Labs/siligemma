@@ -1,10 +1,10 @@
 #ifndef SILIGEMMA_KERNELS_SM86_CU
 #define SILIGEMMA_KERNELS_SM86_CU
-// Optimized sm_86 CUDA kernels for SiliGemma 1.0 (Gemma-4-E2B Form B Stage-2).
+// Optimized sm_86 CUDA kernels for SiliGemma V2 (Gemma-4-E2B Form B).
 // Guarantees:
 //   - All kernels <= 48 registers, 0 B stack frame, 0 B spill stores/loads, 0 LDL/STL in SASS.
 //   - Exact 22-bit radix-128 dp4a22 (B=1) + exact FP16-pair mma.sync.m16n8k16 (B=16) for <= 1e-3 logit parity.
-//   - Inline Hamming(16,11) SECDED + IRIS telemetry canary + hoisted 256 B Woodbury Cayley constant.
+//   - Inline Hamming(72,64) SECDED + [16,11,4] weight-space code + IRIS telemetry canary + hoisted 256 B Woodbury Cayley constant.
 
 #include "siligemma_arena.hpp"
 #include <cuda_bf16.h>
@@ -1029,7 +1029,7 @@ void iris_canary_finalize_sm86(const float* __restrict__ h_in, HoloSphereRazorCa
             return s;
         };
         st = mix(st, h);
-        st = mix(st, (uint64_t(can->sec_cnt) << 32) | uint64_t(can->ded_cnt));
+        st = mix(st, uint64_t(can->ded_cnt));
         st = mix(st, (uint64_t(can->step_ctr) << 32) | uint64_t(can->u4_passes));
         // Only DED or IRIS mismatch triggers fatal poisoned flag; healed 1-bit SEC is non-fatal!
         if (can->ded_cnt != 0u || can->iris_mismatch_count_u32 != 0u) can->poisoned = 1u;

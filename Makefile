@@ -3,7 +3,8 @@ SHELL      := /bin/bash
 CXX        ?= g++
 NVCC       ?= $(shell command -v nvcc 2>/dev/null || echo /opt/cuda/bin/nvcc)
 ARCH       ?= sm_86
-BUILD_DIR  := /tmp/siligemma_build
+CACHE_ROOT ?= $(if $(XDG_CACHE_HOME),$(XDG_CACHE_HOME),$(HOME)/.cache)
+BUILD_DIR  := $(CACHE_ROOT)/siligemma_build
 
 CXXFLAGS    := -O3 -std=c++20 -Wall -Wextra -Werror
 NVCCFLAGS   := -arch=$(ARCH) -O3 -std=c++20 --ptxas-options=-v --Werror all-warnings -Xcompiler -Wall,-Wextra,-Werror -ldl -lpthread
@@ -39,7 +40,7 @@ audit-sass: compile-cuda
 		echo "ERROR: local memory instruction LDL/STL detected in SASS" >&2; \
 		exit 1; \
 	fi
-	@python3 -I -B -c 'import re, sys; files = sys.argv[1:]; regs = [int(m.group(1)) for p in files for m in re.finditer(r"Used\s+(\d+)\s+registers", open(p, encoding="utf-8").read())]; bad = [r for r in regs if r > 48]; (print(f"PTXAS_REGS_CHECK_PASS count={len(regs)} max={max(regs)}") if regs and not bad else sys.exit(f"ERROR: registers > 48: {bad}"))' "$(BUILD_DIR)/ptxas_kernels.log" "$(BUILD_DIR)/ptxas_bench.log" "$(BUILD_DIR)/ptxas_so.log"
+	@python3 -I -B -c 'import re, sys; files = sys.argv[1:]; txts = [open(p, encoding="utf-8").read() for p in files]; regs = [int(m.group(1)) for t in txts for m in re.finditer(r"Used\s+(\d+)\s+registers", t)]; stacks = [m for t in txts for m in re.finditer(r"(\d+)\s+bytes stack frame,\s*(\d+)\s+bytes spill stores,\s*(\d+)\s+bytes spill loads", t)]; bad = [r for r in regs if r > 48]; bad_st = [s.group(0) for s in stacks if any(int(s.group(i)) != 0 for i in (1, 2, 3))]; (print(f"PTXAS_REGS_CHECK_PASS count={len(regs)} max={max(regs)}") if regs and len(stacks) == len(regs) and not bad and not bad_st else sys.exit(f"ERROR: regs/stack audit failed: regs={len(regs)} stacks={len(stacks)} bad_regs={bad} bad_st={bad_st}"))' "$(BUILD_DIR)/ptxas_kernels.log" "$(BUILD_DIR)/ptxas_bench.log" "$(BUILD_DIR)/ptxas_so.log"
 	@echo "ZERO_SPILL_SASS_AUDIT_PASS=1"
 
 test-cpu: $(BUILD_DIR)
@@ -53,5 +54,5 @@ test-cpu: $(BUILD_DIR)
 	CUDA_VISIBLE_DEVICES="" python3 -I -B tests/test_siligemma_cpu.py
 
 clean:
-	rm -f /tmp/siligemma_build/cpu_arena_ref /tmp/siligemma_build/slgb_cpu_worker /tmp/siligemma_build/siligemma_kernels_sm86.o /tmp/siligemma_build/libsiligemma_kernels.so /tmp/siligemma_build/siligemma_bench_sm86 /tmp/siligemma_build/ptxas_kernels.log /tmp/siligemma_build/ptxas_so.log /tmp/siligemma_build/ptxas_bench.log /tmp/siligemma_build/kernels.sass /tmp/siligemma_build/so.sass /tmp/siligemma_build/bench.sass
-	@rmdir /tmp/siligemma_build 2>/dev/null || true
+	rm -f "$(BUILD_DIR)/cpu_arena_ref" "$(BUILD_DIR)/slgb_cpu_worker" "$(BUILD_DIR)/siligemma_kernels_sm86.o" "$(BUILD_DIR)/libsiligemma_kernels.so" "$(BUILD_DIR)/siligemma_bench_sm86" "$(BUILD_DIR)/ptxas_kernels.log" "$(BUILD_DIR)/ptxas_so.log" "$(BUILD_DIR)/ptxas_bench.log" "$(BUILD_DIR)/kernels.sass" "$(BUILD_DIR)/so.sass" "$(BUILD_DIR)/bench.sass"
+	@if [ -d "$(BUILD_DIR)" ]; then rmdir --ignore-fail-on-non-empty "$(BUILD_DIR)"; fi

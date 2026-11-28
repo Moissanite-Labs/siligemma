@@ -1056,6 +1056,43 @@ inline int secded72_decode_heal_cpu(uint64_t& w64, uint8_t ecc8) noexcept {
     return 2;
 }
 
+inline uint64_t iris_mix_u64_cpu(uint64_t s, uint64_t val) noexcept {
+    s ^= val + 0x9E3779B97F4A7C15ULL + (s << 6) + (s >> 2);
+    s *= 0xBF58476D1CE4E5B9ULL;
+    s ^= (s >> 31);
+    return s;
+}
+
+inline uint64_t iris_hash_host_cpu(const float* h_in, int B, int D) noexcept {
+    uint64_t acc = 0ULL;
+    const int n = B * D;
+    for (int i = 0; i < n; ++i) {
+        uint32_t u = 0u;
+        std::memcpy(&u, &h_in[i], sizeof(u));
+        acc ^= static_cast<uint64_t>(u) * 0x9E3779B97F4A7C15ULL + static_cast<uint64_t>(i);
+    }
+    return acc;
+}
+
+inline uint64_t iris_advance_state_cpu(
+    uint64_t st,
+    uint64_t h_hash,
+    uint32_t sec_cnt = 0u,
+    uint32_t ded_cnt = 0u,
+    uint32_t step_ctr = 0u,
+    uint32_t u4_passes = 0u
+) noexcept {
+    (void)sec_cnt;  // Healed 1-bit SEC is non-fatal and must not perturb the IRIS CRC chain.
+    st = iris_mix_u64_cpu(st, h_hash);
+    st = iris_mix_u64_cpu(st, static_cast<uint64_t>(ded_cnt));
+    st = iris_mix_u64_cpu(st, (static_cast<uint64_t>(step_ctr) << 32) | static_cast<uint64_t>(u4_passes));
+    return st;
+}
+
+inline uint32_t iris_crc32_fold_cpu(uint64_t st) noexcept {
+    return static_cast<uint32_t>(st ^ (st >> 32));
+}
+
 inline WatchdogAction evaluate_canary_watchdog(
     const HoloSphereRazorCanary64& canary,
     uint32_t expected_iris_crc,
@@ -1067,6 +1104,19 @@ inline WatchdogAction evaluate_canary_watchdog(
     }
     if (canary.iris_mismatch_count_u32 > 0u) return WatchdogAction::SAFE_HALT_DED_ROLLBACK;
     return WatchdogAction::CONTINUE;
+}
+
+inline WatchdogAction record_iris_watchdog_result(
+    HoloSphereRazorCanary64& canary,
+    uint32_t expected_iris_crc,
+    bool check_iris
+) noexcept {
+    if (check_iris && canary.iris_runtime_crc_u32 != expected_iris_crc) {
+        ++canary.iris_mismatch_count_u32;
+        canary.poisoned = 1u;
+        canary.checksum = canary.iris_state ^ static_cast<uint64_t>(canary.poisoned);
+    }
+    return evaluate_canary_watchdog(canary, expected_iris_crc, check_iris);
 }
 
 }  // namespace siligemma

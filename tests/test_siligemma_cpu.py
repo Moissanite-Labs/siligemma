@@ -41,7 +41,7 @@ if str(TOOLS_DIR) not in sys.path:
 import pack_siligemma_formb as packer  # noqa: E402
 
 EXPECTED_PINNED_SHA256 = {
-    "Makefile": "fd29babfd791105dd44338af6c219913ae451d9926e286eea7163c3812b5fe79",
+    "Makefile": "4d5751b76d85fd1883967842808b88574cc9e47bf80cfc1a4db7fdc03c5885dc",
     "docs/ARCHITECTURE_FORMB_S2.md": "2c0be6c7cbddadd7990c0db09230e59dabff0385aa8a5cec39e7b617966721e1",
     "docs/ARCHITECTURE_FORMB_SILIGEMMA.md": "b7410d0c491748632585f884115d8241efe0b837290ce164e78fe41a0b074fd6",
     "docs/PREREG_W22_GEMMA4_FORMB.json": "03724afa55d9008675225ae48cf78bc2fdcd180418ec6a5ad60a4e15facf37e0",
@@ -50,11 +50,11 @@ EXPECTED_PINNED_SHA256 = {
     "docs/STAGE1_VERDICT.json": "d67403ae29265313d163e93ea0184ef5eb9c17e4a5786c89bff186540df4c97b",
     "docs/STAGE2_REPORT.md": "cd62bf80b779250d81a4ddc7023489a29bc73ab5d2bb6997f0774fac3d4f60d1",
     "docs/STAGE2_VERDICT.json": "69fc6ccf412b79dcfbe7019a9ec2b66d3190bd10dbbe50aea8e3eee90588f8e2",
-    "docs/V2_REPORT.md": "da88d0c21980e585656115651781bc9b7acc4e708174fee95e3388d7c5c9ad42",
-    "docs/V2_VERDICT.json": "211f4cebbed453da8cf991a71c0d54f5836b765d583911391fd00223619e98c9",
-    "kernels/siligemma_arena.hpp": "7f4a9db040488b8d67c4b52130491b7d9fd77ada0fd3439b41a0301591e5c4a1",
-    "kernels/siligemma_bench_sm86.cu": "b2fa75a72304bd791af8537c7b6505a28eacc7cad3a1f2e566292f99c1394b70",
-    "kernels/siligemma_kernels_sm86.cu": "0436f04abc2fdb5f3528509b81f4cdabcb47f406f1ae2645910a8fc9047b93b4",
+    "docs/V2_REPORT.md": "3ff67b4afc6da8e1417a96f0eadb58d8e4bfdcef41ff54796f3a7d42b802ab03",
+    "docs/V2_VERDICT.json": "6e7d5f0b20887e6bda1425c2666f58b572dcc30b23851eb9fa04488517799e7e",
+    "kernels/siligemma_arena.hpp": "82fd33a52172c2ba5af5c82fe5f98823f9a13b61c54ee82235244beda72e1223",
+    "kernels/siligemma_bench_sm86.cu": "8f23353d760ec67f3012c7c795fb92cd2a62cee2338510eb5536ab5055711956",
+    "kernels/siligemma_kernels_sm86.cu": "ece55b16126b6084f3a14925bdf85b66b737b19150cfc08897773f1430aade08",
     "tools/pack_siligemma_formb.py": "689ed377f7bd32061c0bf01561bae2a665c2b2320b282e77a87e540f75a97faf",
     "tools/slgb_cpu_worker.cpp": "da51f06391612947efeebf66fa3b2224ff6f02701829fd14ca3ed7bed42e6516",
 }
@@ -428,8 +428,24 @@ int main() {{
     canary.poisoned = 1u;
     if (siligemma::evaluate_canary_watchdog(canary, 0u, false) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK) return 40;
     canary.poisoned = 0u;
+    canary.sec_cnt = 3u;
     canary.iris_runtime_crc_u32 = siligemma::iris_mix_word_cpu(0u, 0x12345678u);
+    if (siligemma::evaluate_canary_watchdog(canary, canary.iris_runtime_crc_u32, true) != siligemma::WatchdogAction::CONTINUE) return 48;
     if (siligemma::evaluate_canary_watchdog(canary, canary.iris_runtime_crc_u32 ^ 1u, true) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK) return 11;
+    auto mm_can = canary;
+    if (siligemma::record_iris_watchdog_result(mm_can, canary.iris_runtime_crc_u32 ^ 1u, true) != siligemma::WatchdogAction::SAFE_HALT_DED_ROLLBACK ||
+        mm_can.iris_mismatch_count_u32 != 1u || mm_can.poisoned != 1u) return 49;
+    std::vector<float> iris_logits(32u, 0.25f);
+    iris_logits[7] = -1.5f;
+    iris_logits[19] = 2.75f;
+    const uint64_t iris_h1 = siligemma::iris_hash_host_cpu(iris_logits.data(), 1, 32);
+    const uint64_t iris_s1 = siligemma::iris_advance_state_cpu(0ULL, iris_h1, 0u, 0u, 0u, 11u);
+    if (siligemma::iris_advance_state_cpu(0ULL, iris_h1, 3u, 0u, 0u, 11u) != iris_s1) return 50;
+    const uint32_t iris_crc_ok = siligemma::iris_crc32_fold_cpu(iris_s1);
+    iris_logits[19] += 1.0e-3f;
+    const uint64_t iris_h2 = siligemma::iris_hash_host_cpu(iris_logits.data(), 1, 32);
+    const uint64_t iris_b1 = siligemma::iris_advance_state_cpu(0ULL, iris_h2, 0u, 0u, 0u, 11u);
+    if (siligemma::iris_crc32_fold_cpu(iris_b1) == iris_crc_ok) return 47;
 
     const float vec[1536] = {{ {vec_lit} }};
     const float gam[1536] = {{ {gam_lit} }};
@@ -704,14 +720,39 @@ class TestSiliGemmaCPU(unittest.TestCase):
         self.assertGreaterEqual(float(v2_p1["b1_k1_g32_t128_toks"]), 150.0)
         self.assertGreaterEqual(float(v2_p1["b16_k1_g32_t128_toks"]), 920.0)
         self.assertLessEqual(float(v2_p1["exact_128k_alloc_mib"]), 2457.6)
+        self.assertLessEqual(float(v2_p1["arena_128k_layout_with_ecc72_mib"]), 2457.6)
+        self.assertEqual(int(v2_p1["p5_128k_off_bytes"]), 811597824)
+        self.assertTrue(bool(v2_p1["p5_128k_off_verified"]))
+        self.assertGreaterEqual(int(v2_p1["arena_vs_live_malloc_delta_bytes"]), 0)
+        self.assertTrue(bool(v2_p1["iris_live_verified"]))
+        self.assertEqual(int(v2_p1["iris_check_arms_passed"]), 27)
+        self.assertEqual(int(v2_p1["iris_check_arms_total"]), 27)
+        self.assertEqual(v2_p1["iris_golden_check"], "1/1")
+        self.assertEqual(v2_verdict["selftest_gpu"]["iris_poison_check"], "1/1")
         self.assertGreater(float(v2_p1["rho_cuda"]), 0.0)
         self.assertTrue(bool(v2_p1["u4_loaded"]))
+        v2_p2 = v2_verdict["pillar2_recurrent"]
+        self.assertEqual(v2_p2["heldout_metrics"]["nll_weighting"], "uniform_token_weighted")
+        self.assertEqual(float(v2_p2["k3_double_gs_qr"]["gamma_k3"]), 0.3)
+        self.assertLess(float(v2_p2["k3_double_gs_qr"]["rho_damped_token_max"]), 0.618)
+        self.assertLess(float(v2_p2["k3_double_gs_qr"]["rho_damped_batch_median_max"]), 0.618)
         v2_arms = v2_verdict["nvml_energy"]["arms"]
         self.assertIn("b1_adaptive_live", v2_arms)
         self.assertGreaterEqual(len(v2_arms), 7)
         self.assertIn("UNCONTROLLED_LAPTOP_NOT_CLAIMED", v2_report)
         self.assertLessEqual(float(v2_verdict["logit_parity"]["b1_k2_loopcd"]["max_abs_err"]), 1.0e-3)
         self.assertGreater(float(v2_verdict["logit_parity"]["b1_k2_loopcd"]["max_abs_delta_vs_k1"]), 1.0e-3)
+        v2_r4h = v2_verdict["r4_harness_hardening"]
+        self.assertTrue(bool(v2_r4h["cpu_and_sass_verified"]))
+        self.assertEqual(int(v2_r4h["iris_exact_arms_required"]), 27)
+        self.assertTrue(bool(v2_r4h["multistep_iris_loop_wired"]))
+        self.assertTrue(bool(v2_r4h["iris_mismatch_writer_wired"]))
+        self.assertTrue(bool(v2_r4h["sec_cnt_excluded_from_iris_crc"]))
+        self.assertTrue(bool(v2_r4h["shadowed_stub_removed"]))
+        self.assertEqual(v2_r4h["repack_fail_closed_code"], "REPACK_16X16_DEFERRED")
+        self.assertIs(type(v2_r4h["live_gpu_rerun_pending"]), bool)
+        self.assertIn("REPACK_16X16_DEFERRED", v2_report)
+        self.assertIn(f"live_gpu_rerun_pending={v2_r4h['live_gpu_rerun_pending']}", v2_report)
 
         self.assertEqual(a16_secded_syndrome_py(0), 0)
         syn1 = a16_secded_syndrome_py(1 << 20)
@@ -816,11 +857,13 @@ class TestSiliGemmaCPU(unittest.TestCase):
             validate_ptxas_and_sass(parsed, {"ldl_insns": 1, "stl_insns": 0}, min_kernels=33)
         mk_txt = read_regular_bytes_nofollow(REPO_ROOT / "Makefile").decode("utf-8", "strict")
         self.assertNotIn("-delete", mk_txt)
+        self.assertNotIn("/tmp", mk_txt)
         clean_idx = mk_txt.find("clean:")
         self.assertGreater(clean_idx, 0)
         clean_tail = mk_txt[clean_idx:]
         self.assertNotIn("*", clean_tail)
         self.assertNotIn("-rf", clean_tail)
+        self.assertNotIn("|| true", clean_tail)
 
 
 def main() -> int:
