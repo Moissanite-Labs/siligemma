@@ -6,15 +6,15 @@
 
 ## Pillar 1 — B=1 & B=16 Kernel Throughput & Memory Safety vs SiliGemma 1.0
 
-| Arm | V1 Baseline (`tok/s` / `ms`) | V2 Measured (`tok/s` / `ms`) | Delta vs V1 | NVML Avg Power | J/tok | tok/J | Wh/run | Hz |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `B=1 K=1 g=32` | 136.22 / 7.341 | **151.39** / 6.606 | **+11.14%** | 79.82 W | 0.5323 | 1.88 | 0.03371 | 100.0 |
-| `B=1 K=2 g=32` | 107.84 / 9.273 | **118.75** / 8.421 | +10.12% | 79.80 W | 0.6733 | 1.49 | 0.03348 | 100.0 |
-| `B=1 Adaptive (live)` (`mean K=1.601`) | — | **129.34** / 7.731 | hardware | 79.64 W | 0.6128 | 1.63 | 0.03540 | 100.0 |
-| `B=16 K=1 g=32` | 883.45 / 18.111 | **941.61** / 16.992 | **+6.58%** | 79.83 W | 0.0852 | 11.73 | 0.03371 | 100.0 |
-| `B=16 K=2 g=32` | 709.23 / 22.560 | **740.94** / 21.594 | +4.47% | 79.84 W | 0.1084 | 9.23 | 0.03372 | 100.0 |
+| Arm | V1 Baseline (`tok/s` / `ms`) | V2 Measured (`tok/s` / `ms`) | Delta vs V1 | Hz |
+|---|---:|---:|---:|---:|
+| `B=1 K=1 g=32` | 136.22 / 7.341 | **151.39** / 6.606 | **+11.14%** | 100.0 |
+| `B=1 K=2 g=32` | 107.84 / 9.273 | **118.75** / 8.421 | +10.12% | 100.0 |
+| `B=1 Adaptive (live)` (`mean K=1.601`) | — | **129.34** / 7.731 | hardware | 100.0 |
+| `B=16 K=1 g=32` | 883.45 / 18.111 | **941.61** / 16.992 | **+6.58%** | 100.0 |
+| `B=16 K=2 g=32` | 709.23 / 22.560 | **740.94** / 21.594 | +4.47% | 100.0 |
 
-- **VRAM, Adv Decode & SECDED(72,64):** `dynamic_vram_delta_bytes_1k=0 B`, `b1_k1_adv=152.28 tok/s`, `b1_k3=98.10 tok/s`, `p5_128k_off=811597824 B (verified=True)`, `exact_128k_alloc_mib=2154.83 MiB` vs `arena_layout+ecc72=2158.80 MiB` (delta `+3.97 MiB` from P4/P6/P8 vs FP32 U-4/Woodbury, `<= 2457.6`, `device_mem_info=2334.94 MiB`), `secded_sec=0`, `ded=0`, `iris_poisoned=0`, `iris_live_verified=True (27/27 check_iris=true)`, `ple_dma_stall=+1.17%`, `woodbury_overhead=+2.00%`, `rho_cuda=0.0020`.
+- **VRAM, Adv Decode & SECDED(72,64):** `dynamic_vram_delta_bytes_1k=0 B`, `b1_k1_adv=152.28 tok/s`, `b1_k3=98.10 tok/s`, `p5_128k_off=811597824 B (verified=True)`, `exact_128k_alloc_mib=2154.83 MiB` vs `arena_layout+ecc72=2158.80 MiB` (delta `+3.97 MiB` from P4/P6/P8 vs FP32 U-4/Woodbury, `<= 2457.6`, `device_mem_info=2334.94 MiB`), `secded_sec=0`, `ded=0`, `iris_poisoned=0`, `iris_live_verified=True (27/27 check_iris=true; preserved R3 live metric, see the R4 line below)`, `ple_dma_stall=+1.17%`, `woodbury_overhead=+2.00%`, `rho_cuda=0.0020`.
 - **FP32 .slgb Parity:** `B=1 K=1 max_err=3.042e-04 (6/6)`, `B=1 K=2 U4+LoopCD max_err=3.128e-04 (6/6, delta_vs_k1=7.548e+00)`, `B=1 K=3 DGS max_err=4.873e-04 (6/6)`, `B=16 K=1 max_err=3.196e-04 (48/48)`.
 
 ## Pillar 2 — Goodfire Outlier Guard + U-4 ES + LoopCD-Hidden + P233c Adaptive + K=3 Double-GS QR
@@ -25,7 +25,7 @@
   - `WT2 test` (`N=16`): `K=1=5.8654`, `K=2_raw=7.2333`, `K=2+U4+LoopCD=5.8993` (`delta=+0.0339`, `95% CI=[-0.0051, +0.0725]`, `boot_p=0.0894`, `perm_p=0.1206`), `Adaptive=5.8571`, `K=3_DGS=7.3537`.
   - `Countdown test` (`N=128`): `K=1=1.0764`, `K=2+U4+LoopCD=1.0860` (`delta=+0.0097`, `perm_p=0.1606`), `Adaptive=1.0822`, `K=3_DGS=1.9309`.
   - `GSM8K test` (`N=128`): `K=1=2.1174`, `K=2+U4+LoopCD=2.0493` (`delta=-0.0747`, `perm_p=9.999e-05`), `Adaptive=2.0688`, `K=3_DGS=2.8220`.
-- **K=3 Double-GS QR Stability (`gamma_k3=0.30`, zero norm clamping):** `sgs_leak=2.831e-07`, `dgs_leak=1.118e-07` (`<= 1e-6`), `rho_raw_batch_median_max=0.7286` (`token_max=1.6195`), `rho_damped_batch_median_max=0.2157`, **`rho_damped_token_max=0.4844`** (`< 0.618`).
+- **K=3 Double-GS QR Stability (`gamma_k3=0.30`, zero norm clamping):** `sgs_leak=2.831e-07`, `dgs_leak=1.118e-07` (`<= 1e-6`), `rho_raw_batch_median_max=0.7286` (`token_max=1.6195`), `rho_damped_batch_median_max=0.2157`, **`rho_damped_token_max=0.4844`** (`< 0.618`; an empirical last-step damped ratio at `gamma_k3=0.30`, not a contraction bound for an iterated map; `rho_raw` token max is above 1).
 
 ## Pillar 3 — Pure-Q Hadamard (`Block-H4` vs `Sylvester H_16` vs `Sloane Had.16.3`) & `#15550` Pareto-BPW
 

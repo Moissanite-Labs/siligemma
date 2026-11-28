@@ -50,7 +50,7 @@ EXPECTED_PINNED_SHA256 = {
     "docs/STAGE1_VERDICT.json": "d67403ae29265313d163e93ea0184ef5eb9c17e4a5786c89bff186540df4c97b",
     "docs/STAGE2_REPORT.md": "cd62bf80b779250d81a4ddc7023489a29bc73ab5d2bb6997f0774fac3d4f60d1",
     "docs/STAGE2_VERDICT.json": "69fc6ccf412b79dcfbe7019a9ec2b66d3190bd10dbbe50aea8e3eee90588f8e2",
-    "docs/V2_REPORT.md": "274d78fd31bc189805db63ad0a15d21df036a86a7ed3daa9b8ea78bcd303e407",
+    "docs/V2_REPORT.md": "3ff67b4afc6da8e1417a96f0eadb58d8e4bfdcef41ff54796f3a7d42b802ab03",
     "docs/V2_VERDICT.json": "6e7d5f0b20887e6bda1425c2666f58b572dcc30b23851eb9fa04488517799e7e",
     "kernels/siligemma_arena.hpp": "82fd33a52172c2ba5af5c82fe5f98823f9a13b61c54ee82235244beda72e1223",
     "kernels/siligemma_bench_sm86.cu": "8f23353d760ec67f3012c7c795fb92cd2a62cee2338510eb5536ab5055711956",
