@@ -1,10 +1,10 @@
 #ifndef SILIGEMMA_KERNELS_SM86_CU
 #define SILIGEMMA_KERNELS_SM86_CU
-// Optimized sm_86 CUDA kernels for SiliGemma 1.0 (Gemma-4-E2B Form B Stage-2).
+// Optimized sm_86 CUDA kernels for SiliGemma V2 (Gemma-4-E2B Form B).
 // Guarantees:
 //   - All kernels <= 48 registers, 0 B stack frame, 0 B spill stores/loads, 0 LDL/STL in SASS.
 //   - Exact 22-bit radix-128 dp4a22 (B=1) + exact FP16-pair mma.sync.m16n8k16 (B=16) for <= 1e-3 logit parity.
-//   - Inline Hamming(16,11) SECDED + IRIS telemetry canary + hoisted 256 B Woodbury Cayley constant.
+//   - Inline Hamming(72,64) SECDED + [16,11,4] weight-space code + IRIS telemetry canary + hoisted 256 B Woodbury Cayley constant.
 
 #include "siligemma_arena.hpp"
 #include <cuda_bf16.h>
