@@ -1,9 +1,14 @@
-Upstream Base Model: google/gemma-4-E2B-it
-License: Apache License 2.0 (inherited from google/gemma-4-E2B-it)
-Upstream Model Card: https://huggingface.co/google/gemma-4-E2B-it
+Upstream Base Models:
+  - google/gemma-4-E4B-it (SiliGemma-3.0)
+  - google/gemma-4-E2B-it (SiliGemma-2.0 / 1.0 / Form A / Form B)
+License: Apache License 2.0 (inherited from google/gemma-4-E4B-it and google/gemma-4-E2B-it)
+Upstream Model Cards: https://huggingface.co/google/gemma-4-E4B-it · https://huggingface.co/google/gemma-4-E2B-it
 Upstream License Notice: https://ai.google.dev/gemma/docs/gemma_4_license
 License Text: https://www.apache.org/licenses/LICENSE-2.0 (full copy in LICENSE)
-Flagship Hugging Face Release: https://huggingface.co/ahrazzle/SiliGemma-1.0
-Companion Form A Drop-In Release: https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormA
+Flagship Standard-Stack Release (SiliGemma-3.0, E4B): https://huggingface.co/ahrazzle/SiliGemma-3.0
+Flagship Hugging Face Release (SiliGemma-2.0, E2B): https://huggingface.co/ahrazzle/SiliGemma-2.0
+Prior Stage-2 Release (SiliGemma-1.0, E2B): https://huggingface.co/ahrazzle/SiliGemma-1.0
+Standard-Stack Release: https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormA
 Companion Form B Stage-1 Release: https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormB-Native
 Companion Source Repository: https://github.com/Moissanite-Labs/siligemma
+Trademark Notice: Gemma is a trademark of Google LLC. This is an independent community release and is not affiliated with or endorsed by Google.
