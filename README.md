@@ -1,13 +1,38 @@
 # SiliGemma (`Moissanite-Labs/siligemma`)
 
-**SiliGemma** is the bare-metal Ampere `sm_86` (`Form B`) inference engine, `[16, 11, 4]` & Hamming `(72, 64)` SECDED lattice toolkit, and zero-backprop recurrent inference suite for [`google/gemma-4-E2B-it`](https://huggingface.co/google/gemma-4-E2B-it).
+**SiliGemma** is the bare-metal Ampere `sm_86` inference engine, `[16, 11, 4]` & Hamming `(72, 64)` SECDED lattice toolkit, and zero-backprop recurrent inference suite for [`google/gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it) (**`SiliGemma-3.0`**) and [`google/gemma-4-E2B-it`](https://huggingface.co/google/gemma-4-E2B-it) (**`SiliGemma-2.0`**).
 
 - **GitHub Repository:** [`Moissanite-Labs/siligemma`](https://github.com/Moissanite-Labs/siligemma)
-- **Flagship Hugging Face Release (`SiliGemma V2`, `47`-Kernel `sm_86`):** [`ahrazzle/SiliGemma-2.0`](https://huggingface.co/ahrazzle/SiliGemma-2.0) · [**`SiliQuant Flagships`**](https://huggingface.co/collections/ahrazzle/siliquant-flagships-6b09fd348ec8b911eb469008)
-- **Prior Stage-2 Release (`SiliGemma 1.0`):** [`ahrazzle/SiliGemma-1.0`](https://huggingface.co/ahrazzle/SiliGemma-1.0)
-- **Form A Hugging Face Model (Standard-Stack Release):** [`ahrazzle/SiliGemma-4-E2B-FormA`](https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormA)
-- **Form B Hugging Face Model (Stage-1 Baseline):** [`ahrazzle/SiliGemma-4-E2B-FormB-Native`](https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormB-Native)
-- **License:** Apache License 2.0 (inherited from `google/gemma-4-E2B-it`; see [`LICENSE`](LICENSE) and [`NOTICE_UPSTREAM_LICENSE.txt`](NOTICE_UPSTREAM_LICENSE.txt))
+- **Flagship Hugging Face Release (`SiliGemma-3.0`, E4B `.slgb v4`):** [`ahrazzle/SiliGemma-3.0`](https://huggingface.co/ahrazzle/SiliGemma-3.0) (`Standard-Stack Release`) · [**`SiliQuant Flagships`**](https://huggingface.co/collections/ahrazzle/siliquant-flagships-6b09fd348ec8b911eb469008)
+- **Prior Flagship Release (`SiliGemma V2`, E2B `47`-Kernel `sm_86`):** [`ahrazzle/SiliGemma-2.0`](https://huggingface.co/ahrazzle/SiliGemma-2.0)
+- **Prior Stage-2 Release (`SiliGemma 1.0`, E2B):** [`ahrazzle/SiliGemma-1.0`](https://huggingface.co/ahrazzle/SiliGemma-1.0)
+- **Form A Hugging Face Model (Standard-Stack Release, E2B):** [`ahrazzle/SiliGemma-4-E2B-FormA`](https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormA)
+- **Form B Hugging Face Model (Stage-1 Baseline, E2B):** [`ahrazzle/SiliGemma-4-E2B-FormB-Native`](https://huggingface.co/ahrazzle/SiliGemma-4-E2B-FormB-Native)
+- **License:** Apache License 2.0 (inherited from `google/gemma-4-E4B-it` and `google/gemma-4-E2B-it`; see [`LICENSE`](LICENSE) and [`NOTICE_UPSTREAM_LICENSE.txt`](NOTICE_UPSTREAM_LICENSE.txt))
+
+---
+
+## SiliGemma-3.0 (`google/gemma-4-E4B-it`, `.slgb v4` Bare-Metal `sm_86`)
+
+- **Primary Release Artifact:** [`ahrazzle/SiliGemma-3.0`](https://huggingface.co/ahrazzle/SiliGemma-3.0) (`gemma4_e4b_farkas_v4.slgb`, `3,042,551,676 B`, SHA-256 `6cab2be2f0a6280e0b693a7edaa65e09a92502bb9ee1f5eb7f19a25a69886dd5`).
+- **Two-Tier `.slgb v4` Architecture (`kernels/siligemma_v3_*`):** `344` live linears (`226` at `4.5 bpw` `int4` group-32 + `118` sensitivity-upgraded at `8.5 bpw` `int8` group-32), `54` dead KV tensors omitted, Sloane `Had.16.3` orthogonal pre-rotation, and inline `Hamming(72,64)` SECDED across `305,561,600` weight words (`0` clean errors).
+- **Selectable `3bK/3bV` KV Compression (`--kv-mode 3b3b`):** `H_16 x Had.16.3` (`d=256`, `98 B/head`) and `H_32 x Had.16.3` (`d=512`, `196 B/head`), exact `49/16 = 3.0625 bpw` (`256/49 = 5.2245x` vs BF16), cutting the `B=1 @ 128K` static arena from **`4,994.31 MiB`** (`BF16-KV`) to **`3,322.14 MiB`** (`3bK/3bV`-KV).
+- **Zero-Spill `sm_86` SASS & Runtime Integrity:** `57`/`50`/`50` (`bench`/`obj`/`so`) kernels with `max_reg <= 48`, `0 B` stack/local/spill, `0` `LDL`/`STL`; `27/27` live multi-step IRIS, 4-bit/8-bit SEC (`3/3` `B=1`, `4/4` `B=16`) & live DED rollback (`3/3` + live 4b/8b), `BOS = 2` fail-closed guard, `pos = 131072` KV OOB trap, and `0 B` dynamic VRAM delta across `1,000` decode steps.
+
+| Configuration | `WT2` (`\n`, `12,240` tok) NLL / PPL | Delta vs BF16 | `GSM8K` (`11,701` tok) NLL | Delta vs BF16 | Passkey (`N=40`, `1K/2K`) | `ARC-Easy` (`N=64`) | `B=1` / `B=16` (`T=128`, RTX 3080 Laptop) | `128K` Static Arena |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `google/gemma-4-E4B-it` BF16 | `4.8152` / `123.37` | `+0.0000` | `2.3646` | `+0.0000` | Anchor | `96.88%` (`62/64`) | Reference | N/A |
+| **`SiliGemma-3.0` (`BF16-KV`)** | **`4.8166` / `123.54`** | **`+0.0014`** | **`2.3686`** | **`+0.0039`** | **`100.00%` (`40/40`)** | **`95.31%` (`61/64`)** | **`72.38` / `458.89 tok/s`** | **`4,994.31 MiB`** |
+| **`SiliGemma-3.0` (`3bK/3bV`-KV, `5.22x`)** | **`4.8444` / `127.03`** | **`+0.0293`** | **`2.4120`** | **`+0.0474`** | **`100.00%` (`40/40`)** | **`95.31%` (`61/64`)** | **`68.31` / `400.10 tok/s`** | **`3,322.14 MiB`** |
+
+> [!NOTE]
+> `SiliGemma-3.0` throughput was measured on an uncontrolled RTX 3080 Laptop GPU (`UNCONTROLLED_LAPTOP_NOT_CLAIMED`). Laptop power, energy, and efficiency figures are withheld from this public repository until a controlled rerun. Diagnostic sub-check disclosures (`N = 24` short-prompt cosine permutation `p = 0.0605` vs `< 0.01`, and `BF16-KV` CUDA vs BF16 PyTorch min cosine `0.999427`/`0.998625` with `6/6` and `48/48` `100%` top-1 agreement) are recorded transparently in [`docs/V3_VERDICT.json`](docs/V3_VERDICT.json) and [`docs/V3_REPORT.md`](docs/V3_REPORT.md).
+
+```bash
+# Build & verify SiliGemma-3.0 CPU self-tests + CUDA sm_86 SASS audit
+make test-cpu-v3 && make clean
+make audit-sass-v3 && make clean
+```
 
 ---
 

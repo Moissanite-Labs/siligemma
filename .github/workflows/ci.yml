@@ -54,7 +54,7 @@ jobs:
           print("HYGIENE_PASS=1")
           PY
 
-      - name: Run 3x -I isolated parity pure-CPU & C++20 reference suite
+      - name: Run 3x -I isolated parity pure-CPU & C++20 reference suite (V2 + V3)
         run: |
           CUDA_VISIBLE_DEVICES="" python3 -I -B tests/test_siligemma_cpu.py > /tmp/r4_b.out
           CUDA_VISIBLE_DEVICES="" python3 -I -O -B tests/test_siligemma_cpu.py > /tmp/r4_ob.out
@@ -62,4 +62,11 @@ jobs:
           cmp -s /tmp/r4_b.out /tmp/r4_ob.out
           cmp -s /tmp/r4_b.out /tmp/r4_werr.out
           rm -f /tmp/r4_b.out /tmp/r4_ob.out /tmp/r4_werr.out
+          CUDA_VISIBLE_DEVICES="" python3 -I -B tests/test_siligemma_v3_cpu.py > /tmp/r4_v3_b.out
+          CUDA_VISIBLE_DEVICES="" python3 -I -O -B tests/test_siligemma_v3_cpu.py > /tmp/r4_v3_ob.out
+          CUDA_VISIBLE_DEVICES="" python3 -I -B -W error tests/test_siligemma_v3_cpu.py > /tmp/r4_v3_werr.out
+          cmp -s /tmp/r4_v3_b.out /tmp/r4_v3_ob.out
+          cmp -s /tmp/r4_v3_b.out /tmp/r4_v3_werr.out
+          rm -f /tmp/r4_v3_b.out /tmp/r4_v3_ob.out /tmp/r4_v3_werr.out
+          make test-cpu && make clean
           echo "R4_3X_ISOLATED_PARITY_PASS=1"

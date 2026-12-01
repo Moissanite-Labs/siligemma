@@ -1,0 +1,184 @@
+{
+  "artifact": {
+    "base_model": "google/gemma-4-E4B-it",
+    "base_model_snapshot": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+    "bytes": 3042551676,
+    "filename": "gemma4_e4b_farkas_v4.slgb",
+    "format": "slgb-v4",
+    "hf_repo": "ahrazzle/SiliGemma-3.0",
+    "sha256": "6cab2be2f0a6280e0b693a7edaa65e09a92502bb9ee1f5eb7f19a25a69886dd5"
+  },
+  "architecture": {
+    "base_4p5_bpw_linears": 226,
+    "dead_kv_tensors_omitted": 54,
+    "farkas_8p5_bpw_linears": 118,
+    "group_size": 32,
+    "live_linears": 344,
+    "norm_scalar_params_fp32": 560170,
+    "rotation": "sloane_had16_3",
+    "secded72_words": 305561600
+  },
+  "cuda_parity": {
+    "b16_3b3b_min_cos": 0.9076103407872805,
+    "b16_3b3b_steps": 48,
+    "b16_3b3b_top1_hits": 44,
+    "b16_bf16_min_cos": 0.9986247560023731,
+    "b16_bf16_steps": 48,
+    "b16_bf16_top1_hits": 48,
+    "b1_3b3b_min_cos": 0.9381553433738584,
+    "b1_3b3b_steps": 6,
+    "b1_3b3b_top1_hits": 5,
+    "b1_bf16_min_cos": 0.9994267830193407,
+    "b1_bf16_steps": 6,
+    "b1_bf16_top1_hits": 6,
+    "bos_trap_verified": true,
+    "iris_clean_poisoned": 0,
+    "iris_live_steps_passed": 27,
+    "kv_oob_trap_verified": true,
+    "live_ded_rollback_passed": true,
+    "secded_clean_ded_cnt": 0,
+    "secded_clean_sec_cnt": 0,
+    "selftest_fault_counts": {
+      "b16_sec": 4,
+      "b1_sec": 3,
+      "ded_rollback": 3,
+      "ecc_sec": 1,
+      "h16_rt_max_err": 1.19209289551e-06,
+      "h32_rt_max_err": 1.19209289551e-06,
+      "i8_b16_max_err": 6.05476088822e-06,
+      "i8_b16_sec": 4,
+      "i8_b1_max_err": 1.10093387775e-05,
+      "i8_b1_sec": 3,
+      "iris_trap": 1
+    }
+  },
+  "energy_disclaimer": "Energy readings are not guaranteed to be consistent due to uncontrollable variables (thermal state, ambient temperature, fan curve, and dynamic power limits).",
+  "energy_power_status": "UNCONTROLLED_LAPTOP_NOT_CLAIMED",
+  "honest_disclosures": {
+    "diagnostic_subchecks": [
+      "N=24 short-prompt (5-32 token) held-out cosine permutation test returned delta=+0.002744 (mean 0.992656 vs 0.989912 uniform 4.5 bpw, p=0.060485 vs 0.01 threshold), while WikiText-2 NLL drift dropped 18x (+0.0014 vs +0.0253) and GSM8K drift dropped 4x (+0.0039 vs +0.0157).",
+      "BF16-KV CUDA vs PyTorch .slgb v4 multi-step min cosine is 0.999427 (B=1, 6/6 top-1) and 0.998625 (B=16, 48/48 top-1) vs 0.9995 threshold due to FP32/dp4a22/FP16-pair accumulation vs BF16 PyTorch."
+    ],
+    "laptop_power_withheld": true
+  },
+  "kv_compression": {
+    "bits_per_weight_exact": "49/16 (3.0625)",
+    "compression_ratio_vs_bf16_exact": "256/49 (5.2245x)",
+    "default_kv_mode": "had163_3b3b",
+    "full_operator": "H_32 x Had.16.3",
+    "mode_flag": "--kv-mode 3b3b",
+    "sliding_operator": "H_16 x Had.16.3"
+  },
+  "memory_envelope": {
+    "arena_128k_3b3b_exact_mib": 3322.13834381,
+    "arena_128k_3b3b_layout_mib": 3322.13842773,
+    "arena_128k_3b3b_pos131072_rejected": true,
+    "arena_128k_bf16_exact_mib": 4994.31021881,
+    "arena_128k_bf16_layout_mib": 4994.31030273,
+    "arena_128k_bf16_pos131072_rejected": true,
+    "dynamic_vram_delta_bytes_1k": 0
+  },
+  "model": "SiliGemma-3.0",
+  "quality_verified": {
+    "calibrated_mcq_spearman_rho_l_ans": 0.9529761904761903,
+    "calibrated_mcq_spearman_rho_l_mcf": 0.9645146520146518,
+    "canonical_hf_cos_cent": 0.9787184292019286,
+    "canonical_hf_cos_sc": 0.9547954107437173,
+    "canonical_top1_match": true,
+    "explicit_bos_token_id": 2,
+    "gsm8k_eval_seq_sha256": "5cbab3c7f5bd9a1553dfbd551b5cbe0906fd2f869f0b32d912153dec78facdfb",
+    "held_out_n24_delta_vs_uniform_4p5bpw": 0.002744244027420332,
+    "held_out_n24_mean_hf_cos_sc": 0.9926560163305419,
+    "held_out_n24_perm_p_vs_uniform_4p5bpw": 0.060484878780304924,
+    "ref_bf16": {
+      "arc_easy_acc": 0.96875,
+      "arc_easy_hits": 62,
+      "arc_easy_total": 64,
+      "gsm8k_nll": 2.3646433353424072,
+      "wt2_nll": 4.815163612365723,
+      "wt2_ppl": 123.36699502497076
+    },
+    "slgb_v4_3b3b_kv": {
+      "arc_easy_acc": 0.953125,
+      "arc_easy_hits": 61,
+      "arc_easy_total": 64,
+      "gsm8k_nll": 2.412048578262329,
+      "passkey_acc": 1.0,
+      "passkey_hits": 40,
+      "passkey_total": 40,
+      "wt2_nll": 4.844442367553711,
+      "wt2_ppl": 127.03242483762814
+    },
+    "slgb_v4_bf16_kv": {
+      "arc_easy_acc": 0.953125,
+      "arc_easy_hits": 61,
+      "arc_easy_total": 64,
+      "gsm8k_nll": 2.368555784225464,
+      "passkey_acc": 1.0,
+      "passkey_hits": 40,
+      "passkey_total": 40,
+      "wt2_nll": 4.816580295562744,
+      "wt2_ppl": 123.54189083061301
+    },
+    "wikitext2_eval_seq_sha256": "fd16cf01f0a169eab90138cc4decec76424ef998798609745cf42fe1ad1e3847",
+    "wikitext2_join_sep": "\n"
+  },
+  "sass_ptx_audit": {
+    "bench": {
+      "cuobj_entries": 57,
+      "cuobj_max_reg": 48,
+      "ldl_stl": 0,
+      "max_local_bytes": 0,
+      "max_spill_bytes": 0,
+      "max_stack_bytes": 0,
+      "pass": true,
+      "ptx_entries": 57,
+      "ptx_max_reg": 48
+    },
+    "obj": {
+      "cuobj_entries": 50,
+      "cuobj_max_reg": 48,
+      "ldl_stl": 0,
+      "max_local_bytes": 0,
+      "max_spill_bytes": 0,
+      "max_stack_bytes": 0,
+      "pass": true,
+      "ptx_entries": 50,
+      "ptx_max_reg": 48
+    },
+    "so": {
+      "cuobj_entries": 50,
+      "cuobj_max_reg": 48,
+      "ldl_stl": 0,
+      "max_local_bytes": 0,
+      "max_spill_bytes": 0,
+      "max_stack_bytes": 0,
+      "pass": true,
+      "ptx_entries": 50,
+      "ptx_max_reg": 48
+    }
+  },
+  "schema": "siligemma.v3.verdict.v1",
+  "throughput_uncontrolled_laptop": {
+    "b16_k1_3b3b_t128": {
+      "batch": 16,
+      "ms": 39.9895057678,
+      "toks": 400.104969861
+    },
+    "b16_k1_bf16_t128": {
+      "batch": 16,
+      "ms": 34.8666877747,
+      "toks": 458.890735576
+    },
+    "b1_k1_3b3b_t128": {
+      "batch": 1,
+      "ms": 14.6380805969,
+      "toks": 68.3149674835
+    },
+    "b1_k1_bf16_t128": {
+      "batch": 1,
+      "ms": 13.8152109782,
+      "toks": 72.3839832471
+    }
+  }
+}

@@ -41,7 +41,7 @@ if str(TOOLS_DIR) not in sys.path:
 import pack_siligemma_formb as packer  # noqa: E402
 
 EXPECTED_PINNED_SHA256 = {
-    "Makefile": "4d5751b76d85fd1883967842808b88574cc9e47bf80cfc1a4db7fdc03c5885dc",
+    "Makefile": "ef34d63f92b07d64e8ad88b0d4c0c86e15826530294071f47d8d8238861a7b44",
     "docs/ARCHITECTURE_FORMB_S2.md": "2c0be6c7cbddadd7990c0db09230e59dabff0385aa8a5cec39e7b617966721e1",
     "docs/ARCHITECTURE_FORMB_SILIGEMMA.md": "b7410d0c491748632585f884115d8241efe0b837290ce164e78fe41a0b074fd6",
     "docs/PREREG_W22_GEMMA4_FORMB.json": "03724afa55d9008675225ae48cf78bc2fdcd180418ec6a5ad60a4e15facf37e0",
